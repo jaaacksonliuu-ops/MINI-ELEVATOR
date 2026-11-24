@@ -31,7 +31,22 @@ input logic close,
 input logic emergency,
 
 output [7:0] floorNumber
+);
+endmodule
 
-    );
+module stateOne(
+);
+endmodule
+
+module stateTwo(
+);
+endmodule
+
+module stateThree(
+);
+endmodule
+
+module stateFour(
+);
 endmodule
 
