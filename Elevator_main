@@ -38,13 +38,24 @@ module stateOne(
 );
 endmodule
 
-module stateTwo(
+ 
+module stateTwo(                            #Justin's state
+  always_comb begin
+    case(levelInside)
+
+      end
+      default:
+    endcase
+  end
+
 );
 endmodule
+
 
 module stateThree(
 );
 endmodule
+
 
 module stateFour(
 );
