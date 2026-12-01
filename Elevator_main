@@ -22,92 +22,84 @@
 
 module elevatorMain(
 input logic clk,
+input logic reset,
+input logic enable,
 input logic [1:0] staff,
 input logic [2:0] levelInside,
 input logic [1:0] call,
 input logic [2:0] levelOutside,
 input logic [1:0] emergency,
+input logic cycleTick,
+input logic delay3sDone,
+input logic moveTick,
 
 output [2:0] floorNumber
+output waiting,
+output moving,
+output done
 );
 endmodule
 
 // chris state
 module stateOne (
-    input logic clk,
-    input logic reset,
-    input logic enable,
-    input logic [1:0] call,
 
-    // timers
-    input logic cycleTick,
-    input logic delay3sDone,
-    input logic moveTick,
+typedef enum logic [1:0] {
+    CYCLE, WAIT, MOVE, ARRIVED
+} state_t;    //cycle, leds sequentiall,  wait 3s delay, move toward lobby, arrive at lobby.
 
-    output logic [2:0] floorNumber,
-    output logic waiting,
-    output logic moving,
-    output logic done
-);
+state_t state;
 
-    typedef enum logic [1:0] {
-        CYCLE, WAIT, MOVE, ARRIVED
-    } state_t;    //cycle, leds sequentiall,  wait 3s delay, move toward lobby, arrive at lobby.
+assign waiting = enable && (state == WAIT);
+assign moving  = enable && (state == MOVE);
+assign done    = enable && (state == ARRIVED);
 
-    state_t state;
-
-    assign waiting = enable && (state == WAIT);
-    assign moving  = enable && (state == MOVE);
-    assign done    = enable && (state == ARRIVED);
-
-    always_ff @(posedge clk) begin
-        if (reset || !enable) begin
-            state       <= CYCLE;
-            floorNumber <= 3'd1;
-        end
-        else begin
-            case (state)
-
-                CYCLE, WAIT: begin
-                    // keep cycling while waiting
-                    if (cycleTick) begin
-                        if (floorNumber == 3'd4)
-                            floorNumber <= 3'd1;
-                        else
-                            floorNumber <= floorNumber + 3'd1;
-                    end
-
-                    if (state == CYCLE && call != 2'b00)
-                        state <= WAIT;
-                    else if (state == WAIT && delay3sDone)
-                        state <= MOVE;
-                end
-
-                MOVE: begin
-                    if (floorNumber == 3'd1)
-                        state <= ARRIVED;
-                    else if (moveTick) begin
-                        floorNumber <= floorNumber - 3'd1;
-
-                        if (floorNumber == 3'd2)
-                            state <= ARRIVED;
-                    end
-                end
-
-                ARRIVED: begin
-                    // stay at lobby un til state 1 is done
-                end
-
-                default: begin
-                    state       <= CYCLE;
-                    floorNumber <= 3'd1;
-                end
-
-            endcase
-        end
+always_ff @(posedge clk) begin
+    if (reset || !enable) begin
+        state       <= CYCLE;
+        floorNumber <= 3'd1;
     end
+    else begin
+        case (state)
+            CYCLE, WAIT: begin
+                // keep cycling while waiting
+                if (cycleTick) begin
+                    if (floorNumber == 3'd4)
+                        floorNumber <= 3'd1;
+                    else
+                        floorNumber <= floorNumber + 3'd1;
+                end
 
+                if (state == CYCLE && call != 2'b00)
+                    state <= WAIT;
+                else if (state == WAIT && delay3sDone)
+                    state <= MOVE;
+            end
+
+            MOVE: begin
+                if (floorNumber == 3'd1)
+                    state <= ARRIVED;
+                else if (moveTick) begin
+                    floorNumber <= floorNumber - 3'd1;
+
+                    if (floorNumber == 3'd2)
+                        state <= ARRIVED;
+                end
+            end
+
+            ARRIVED: begin
+                // stay at lobby un til state 1 is done
+            end
+
+            default: begin
+                state       <= CYCLE;
+                floorNumber <= 3'd1;
+            end
+        endcase
+    end
+end
+);
 endmodule
+    
 
 
 #Justin's state
