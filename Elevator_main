@@ -42,7 +42,6 @@ endmodule
 
 // chris state
 module stateOne (
-
 typedef enum logic [1:0] {
     CYCLE, WAIT, MOVE, ARRIVED
 } state_t;    //cycle, leds sequentiall,  wait 3s delay, move toward lobby, arrive at lobby.
