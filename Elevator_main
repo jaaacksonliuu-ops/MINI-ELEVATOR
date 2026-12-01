@@ -32,8 +32,13 @@ output [2:0] floorNumber
 );
 endmodule
 
+//chris state
 module stateOne(
+  input logic clk,
+  input logic [1:0] call
+
 );
+
 endmodule
 
 
