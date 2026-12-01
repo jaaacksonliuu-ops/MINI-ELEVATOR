@@ -39,32 +39,29 @@ endmodule
 
 #Justin's state
 module stateTwo(                            
-  always_comb begin
-    case(levelInside)
-     3'b000: floorNumber = 3'b000
-     3'b001: floorNumber = 3'b001
-     3'b010: floorNumber =  3'b010
-     3'b100: floorNumber = 3'b100
-      end
-      default: floorNumber = levelInside
+  always_ff @(posedge clk) begin
+    case (levelInside)
+        3'b000: floorNumber <= 3'b000;
+        3'b001: floorNumber <= 3'b001;
+        3'b010: floorNumber <= 3'b010;
+        3'b100: floorNumber <= 3'b100;
+        default: floorNumber <= levelInside;
     endcase
-  end
+    if (staff == b'0) begin
+      floorNumber <= levelInside
+    else begin
+     floorNumber <= levelInside
 
-if (staff == b'0) begin
- floorNumber = levelInside
-else begin
- floorNumber = levelInside
+    if (emergency == b'0) begin
+     floorNumber <= levelInside
+    else begin
+     floorNumber <= levelInside
 
-if (emergency == b'0) begin
- floorNumber = levelInside
-else begin
- floorNumber = levelInside
-
-if (call == b'0) begin
- floorNumber = levelInside
-else begin
- floorNumber = levelInside
-
+    if (call == b'0) begin
+     floorNumber <= levelInside
+    else begin
+     floorNumber <= levelInside
+end
 
 );
 endmodule
