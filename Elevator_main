@@ -22,15 +22,13 @@
 
 module elevatorMain(
 input logic clk,
-input logic staff,
-input logic [4:0] levelInside,
-input logic call,
-input logic [4:0] levelOutside,
-input logic open,
-input logic close,
-input logic emergency,
+input logic [1:0] staff,
+input logic [2:0] levelInside,
+input logic [1:0] call,
+input logic [2:0] levelOutside,
+input logic [1:0] emergency,
 
-output [7:0] floorNumber
+output [2:0] floorNumber
 );
 endmodule
 
@@ -38,15 +36,35 @@ module stateOne(
 );
 endmodule
 
- 
-module stateTwo(                            #Justin's state
+
+#Justin's state
+module stateTwo(                            
   always_comb begin
     case(levelInside)
-
+     3'b000: floorNumber = 3'b000
+     3'b001: floorNumber = 3'b001
+     3'b010: floorNumber =  3'b010
+     3'b100: floorNumber = 3'b100
       end
-      default:
+      default: floorNumber = levelInside
     endcase
   end
+
+if (staff == b'0) begin
+ floorNumber = levelInside
+else begin
+ floorNumber = levelInside
+
+if (emergency == b'0) begin
+ floorNumber = levelInside
+else begin
+ floorNumber = levelInside
+
+if (call == b'0) begin
+ floorNumber = levelInside
+else begin
+ floorNumber = levelInside
+
 
 );
 endmodule
