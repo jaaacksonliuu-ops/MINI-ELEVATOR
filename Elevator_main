@@ -43,7 +43,7 @@ module stateOne (
 
     always_ff @(posedge clk) begin
         if (call != 2'b00)
-            requestedFloor <= levelOutside;
+            requestedFloor <= 3'b001; // call elevator to floor first level
     end
 
 endmodule
