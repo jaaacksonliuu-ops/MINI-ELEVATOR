@@ -33,11 +33,18 @@ output [2:0] floorNumber
 endmodule
 
 //chris state
-module stateOne(
-  input logic clk,
-  input logic [1:0] call
+module stateOne (
+    input  logic clk,
+    input  logic [1:0] call,
+    input  logic [2:0] levelOutside,
 
+    output logic [2:0] requestedFloor
 );
+
+    always_ff @(posedge clk) begin
+        if (call != 2'b00)
+            requestedFloor <= levelOutside;
+    end
 
 endmodule
 
