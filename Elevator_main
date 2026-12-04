@@ -34,6 +34,9 @@ input logic delay3sDone,
 input logic moveTick,
 
 output [2:0] floorNumber
+output [1:0] doorStatus
+
+
 output waiting,
 output moving,
 output done
@@ -101,37 +104,43 @@ endmodule
     
 
 
-#Justin's state
-module stateTwo(                            
+#Justin's state(DOOR OPEN INSIDE ELEVATOR)
+module stateTwo( 
+
+  doorStatus = 1'b1;          #door starts open for state 2
+
+
+
   always_ff @(posedge clk) begin
-    case (levelInside)
-        3'b000: floorNumber <= 3'b000;
-        3'b001: floorNumber <= 3'b001;
-        3'b010: floorNumber <= 3'b010;
-        3'b100: floorNumber <= 3'b100;
-        default: floorNumber <= levelInside;
-    endcase
-    if (staff == b'0) begin
-      floorNumber <= levelInside
-    else begin
-     floorNumber <= levelInside
-
-    if (emergency == b'0) begin
-     floorNumber <= levelInside
-    else begin
-     floorNumber <= levelInside
-
-    if (call == b'0) begin
-     floorNumber <= levelInside
-    else begin
-     floorNumber <= levelInside
+        if (emergency) begin
+            doorStatus = 1'b1;           #emergency keep door open probably
+            floorNumber <= floorNumber;  #floor stays same
+        end
+        else if (staff) begin
+            floorNumber <= levelInside;        #if staff pressed, go to next floor
+        end
+        else if (call) begin
+            floorNumber <= levelInside;        #if call pressed, go to next floor
+        end
+        else if (open) begin
+            doorStatus = 1'b1;               #door opens
+            floorNumber <= floorNumber;         #floor is same
+        end
+        else if (close) begin
+            doorStatus = 1'b0;            #door closes
+            floorNumber <= floorNumber;    #door is on same floor(not moved yet)
+        end
+        else begin
+            floorNumber <= levelInside;          #otherwise go to nextt floor
+        end
+    end
 end
+
 
 );
 endmodule
 
 
-module stateThree(
 //Jackson State
 module stateThree(                          
   always_ff @(posedge clk) begin
