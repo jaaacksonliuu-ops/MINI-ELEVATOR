@@ -127,7 +127,7 @@ module stateTwo(
 
     else if (close) begin
         doorStatus <= 1'b0;           //door closes
-        floorNumber <= floorNumber;      //floor stays same
+        floorNumber <= levelInside;      //floor goes to next floor
     end
 
     else if (staff || call) begin         //Either staff or call since they do the same
