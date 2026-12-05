@@ -104,40 +104,40 @@ endmodule
     
 
 
-#Justin's state(DOOR OPEN INSIDE ELEVATOR)
+//Justin's state(DOOR OPEN INSIDE ELEVATOR)
 module stateTwo( 
 
-  doorStatus = 1'b1;          #door starts open for state 2
+  doorStatus = 1'b1;          //door starts open for state 2
 
   always_ff @(posedge clk) begin
     if (reset) begin
-        doorStatus <= 1'b1;           #if reset on keep door open
-        floorNumber <= levelInside;    #set floor to be next floor
+        doorStatus <= 1'b1;           //if reset on keep door open
+        floorNumber <= levelInside;    //set floor to be next floor
     end
 
     else if (emergency) begin
-        doorStatus <= 1'b1;            #if emergency on keep door ope
-        floorNumber <= floorNumber;    #stay on current floor when emergency
+        doorStatus <= 1'b1;            //if emergency on keep door ope
+        floorNumber <= floorNumber;    //stay on current floor when emergency
     end
 
     else if (open) begin
-        doorStatus <= 1'b1;            #door stays open
-        floorNumber <= floorNumber;    #floor stays same
+        doorStatus <= 1'b1;            //door stays open
+        floorNumber <= floorNumber;    //floor stays same
     end
 
     else if (close) begin
-        doorStatus <= 1'b0;           #door closes
-        floorNumber <= floorNumber;      #floor stays same
+        doorStatus <= 1'b0;           //door closes
+        floorNumber <= floorNumber;      //floor stays same
     end
 
-    else if (staff || call) begin         #Either staff or call since they do the same
-        doorStatus <= 1'b0;           #door closes
-        floorNumber <= levelInside;     #floor is set to next floor
+    else if (staff || call) begin         //Either staff or call since they do the same
+        doorStatus <= 1'b0;           //door closes
+        floorNumber <= levelInside;     //floor is set to next floor
     end
 
     else begin 
-        doorStatus <= 1'b0;          #door closes when floor button is pressed inside?
-        floorNumber <= levelInside;         #floor is set to next floor
+        doorStatus <= 1'b0;          //door closes when floor button is pressed inside?
+        floorNumber <= levelInside;         //floor is set to next floor
     end
 
 end
