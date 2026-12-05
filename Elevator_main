@@ -109,33 +109,38 @@ module stateTwo(
 
   doorStatus = 1'b1;          #door starts open for state 2
 
-
-
   always_ff @(posedge clk) begin
-        if (emergency) begin
-            doorStatus = 1'b1;           #emergency keep door open probably
-            floorNumber <= floorNumber;  #floor stays same
-        end
-        else if (staff) begin
-            floorNumber <= levelInside;        #if staff pressed, go to next floor
-        end
-        else if (call) begin
-            floorNumber <= levelInside;        #if call pressed, go to next floor
-        end
-        else if (open) begin
-            doorStatus = 1'b1;               #door opens
-            floorNumber <= floorNumber;         #floor is same
-        end
-        else if (close) begin
-            doorStatus = 1'b0;            #door closes
-            floorNumber <= floorNumber;    #door is on same floor(not moved yet)
-        end
-        else begin
-            floorNumber <= levelInside;          #otherwise go to nextt floor
-        end
+    if (reset) begin
+        doorStatus <= 1'b1;           #if reset on keep door open
+        floorNumber <= levelInside;    #set floor to be next floor
     end
-end
 
+    else if (emergency) begin
+        doorStatus <= 1'b1;            #if emergency on keep door ope
+        floorNumber <= floorNumber;    #stay on current floor when emergency
+    end
+
+    else if (open) begin
+        doorStatus <= 1'b1;            #door stays open
+        floorNumber <= floorNumber;    #floor stays same
+    end
+
+    else if (close) begin
+        doorStatus <= 1'b0;           #door closes
+        floorNumber <= floorNumber;      #floor stays same
+    end
+
+    else if (staff || call) begin         #Either staff or call since they do the same
+        doorStatus <= 1'b0;           #door closes
+        floorNumber <= levelInside;     #floor is set to next floor
+    end
+
+    else begin 
+        doorStatus <= 1'b0;          #door closes when floor button is pressed inside?
+        floorNumber <= levelInside;         #floor is set to next floor
+    end
+
+end
 
 );
 endmodule
