@@ -1,0 +1,96 @@
+
+`timescale 1ns / 1ps
+
+module basys3_top(
+    input  logic        clk,
+    input  logic [15:0] sw,
+    input  logic        btnC,
+    input  logic        btnD,
+    output logic [15:0] led,
+    output logic [6:0]  seg,
+    output logic        dp,
+    output logic [3:0]  an
+);
+
+    // Elevator signals
+    logic oneSecTick;
+    logic [2:0] floorNumber;
+    logic [1:0] doorStatus;
+    logic waiting, moving, done;
+    logic [3:0] requestLEDs;
+
+    // Independent clock diagnostic
+    logic [25:0] diagnosticCount = 26'd0;
+    logic heartbeat = 1'b0;
+
+    // Clock divider: 100 MHz to one-second enable pulse
+    clockDivider #(
+        .CLK_HZ(100_000_000)
+    ) timer_inst (
+        .clk(clk),
+        .reset(btnD),
+        .oneSecTick(oneSecTick)
+    );
+
+    // Main elevator controller
+    elevatorMain elevator_inst (
+        .clk(clk),
+        .reset(btnD),
+        .enable(sw[15]),
+        .insideButtons(sw[3:0]),
+        .outsideCalls(sw[7:4]),
+        .emergency(btnC),
+        .oneSecTick(oneSecTick),
+        .floorNumber(floorNumber),
+        .doorStatus(doorStatus),
+        .waiting(waiting),
+        .moving(moving),
+        .done(done),
+        .requestLEDs(requestLEDs)
+    );
+
+    // Seven-segment display
+    sevenSegment display_inst (
+        .clk(clk),
+        .reset(btnD),
+        .floorNumber(floorNumber),
+        .seg(seg),
+        .an(an),
+        .dp(dp)
+    );
+
+    // Independent diagnostic counter.
+    // LD13 toggles approximately every half-second.
+    always_ff @(posedge clk) begin
+        if (btnD) begin
+            diagnosticCount <= 26'd0;
+            heartbeat <= 1'b0;
+        end
+        else if (diagnosticCount == 26'd49_999_999) begin
+            diagnosticCount <= 26'd0;
+            heartbeat <= ~heartbeat;
+        end
+        else begin
+            diagnosticCount <= diagnosticCount + 1'b1;
+        end
+    end
+
+    // LED assignments
+always_comb begin
+    led = 16'b0;
+
+    led[2:0]  = floorNumber;
+    led[3]    = moving;
+    led[4]    = waiting;
+    led[5]    = done;
+    led[6]    = doorStatus[0];
+    led[10:7] = requestLEDs;
+    led[11]   = btnC;
+    led[12]   = sw[15];
+    led[13]   = heartbeat;
+
+    led[14] = sw[0];
+    led[15] = sw[4];
+end
+
+endmodule
