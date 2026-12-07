@@ -1,4 +1,3 @@
-
 `timescale 1ns / 1ps
 
 module elevatorMain(
@@ -22,10 +21,9 @@ module elevatorMain(
     localparam logic [1:0] DOOR_OPEN   = 2'b01;
 
     typedef enum logic [2:0] {
-        AUTO_RUN,
+
         REQUEST_MOVE,
         DOOR_OPEN_STATE,
-        MANUAL_IDLE,
         EMERGENCY_STATE
     } state_t;
 
@@ -76,7 +74,6 @@ module elevatorMain(
         (state == EMERGENCY_STATE);
 
     assign moving =
-        (state == AUTO_RUN) ||
         (state == REQUEST_MOVE);
 
     assign done = (state == DOOR_OPEN_STATE);
@@ -101,7 +98,6 @@ module elevatorMain(
         // RESET
         // --------------------------------
         if (reset) begin
-            state            <= AUTO_RUN;
             floorNumber      <= 3'd1;
             targetFloor      <= 3'd1;
             goingUp          <= 1'b1;
@@ -115,7 +111,6 @@ module elevatorMain(
         // DISABLE
         // --------------------------------
         else if (!enable) begin
-            state            <= AUTO_RUN;
             floorNumber      <= 3'd1;
             targetFloor      <= 3'd1;
             goingUp          <= 1'b1;
@@ -151,64 +146,6 @@ module elevatorMain(
 
                 case (state)
 
-                    // =================================
-                    // AUTOMATIC CYCLING
-                    // =================================
-                    AUTO_RUN: begin
-
-                        // Floor 1 request switches to manual mode.
-                        if (manualMode ||
-                            floor1Request ||
-                            newRequests[0]) begin
-
-                            manualMode  <= 1'b1;
-                            targetFloor <= 3'd1;
-                            pendingRequests[0] <= 1'b0;
-
-                            if (floorNumber == 3'd1) begin
-                                state       <= DOOR_OPEN_STATE;
-                                doorSeconds <= 2'd0;
-                            end
-                            else begin
-                                state <= REQUEST_MOVE;
-                            end
-                        end
-
-                        // Other floor requests.
-                        else if (|requestsNow[3:1]) begin
-
-                            targetFloor <=
-                                firstRequestedFloor(requestsNow);
-
-                            state <= REQUEST_MOVE;
-                        end
-
-                        // Continue automatic up/down movement.
-                        else if (oneSecTick) begin
-
-                            if (goingUp) begin
-
-                                if (floorNumber < 3'd4)
-                                    floorNumber <= floorNumber + 3'd1;
-
-                                else begin
-                                    goingUp     <= 1'b0;
-                                    floorNumber <= 3'd3;
-                                end
-                            end
-
-                            else begin
-
-                                if (floorNumber > 3'd1)
-                                    floorNumber <= floorNumber - 3'd1;
-
-                                else begin
-                                    goingUp     <= 1'b1;
-                                    floorNumber <= 3'd2;
-                                end
-                            end
-                        end
-                    end
 
 
                     // =================================
@@ -275,13 +212,6 @@ module elevatorMain(
 
                                 doorSeconds <= 2'd0;
 
-                                // Manual mode stays stopped.
-                                if (manualMode)
-                                    state <= MANUAL_IDLE;
-
-                                // Automatic mode resumes cycling.
-                                else
-                                    state <= AUTO_RUN;
                             end
 
                             else begin
@@ -290,35 +220,6 @@ module elevatorMain(
                         end
                     end
 
-
-                    // =================================
-                    // MANUAL MODE: WAIT FOR REQUEST
-                    // =================================
-                    MANUAL_IDLE: begin
-
-                        // No automatic movement in this state.
-                        // Wait until a floor button is pressed.
-                        if (|requestsNow) begin
-
-                            targetFloor <=
-                                firstRequestedFloor(requestsNow);
-
-                            if (floorNumber ==
-                                firstRequestedFloor(requestsNow)) begin
-
-                                pendingRequests[
-                                    firstRequestedFloor(requestsNow)-1
-                                ] <= 1'b0;
-
-                                state       <= DOOR_OPEN_STATE;
-                                doorSeconds <= 2'd0;
-                            end
-
-                            else begin
-                                state <= REQUEST_MOVE;
-                            end
-                        end
-                    end
 
 
                     // =================================
@@ -340,7 +241,6 @@ module elevatorMain(
                     // DEFAULT
                     // =================================
                     default: begin
-                        state           <= AUTO_RUN;
                         floorNumber     <= 3'd1;
                         goingUp         <= 1'b1;
                         pendingRequests <= 4'b0000;
