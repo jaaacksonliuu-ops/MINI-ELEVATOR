@@ -1,1 +1,46 @@
+`timescale 1ns / 1ps
 
+module sevenSegment(
+    input  logic       clk,
+    input  logic       reset,
+    input  logic [2:0] floorNumber,
+    output logic [6:0] seg, // {g,f,e,d,c,b,a}, active low
+    output logic [3:0] an,  // active-low digit enables
+    output logic       dp
+);
+
+    logic [18:0] refreshCounter;
+    logic [1:0] digitSelect;
+    logic [3:0] digitValue;
+
+    always_ff @(posedge clk) begin
+        if (reset)
+            refreshCounter <= '0;
+        else
+            refreshCounter <= refreshCounter + 1'b1;
+    end
+
+    assign digitSelect = refreshCounter[18:17];
+
+    always_comb begin
+        an         = 4'b1111;
+        digitValue = 4'hF;
+        dp         = 1'b1;
+
+        // Use the rightmost digit only.
+        if (digitSelect == 2'b00) begin
+            an         = 4'b1110;
+            digitValue = {1'b0, floorNumber};
+        end
+
+        // Active-low seven-segment patterns.
+        case (digitValue)
+            4'd1: seg = 7'b1111001;
+            4'd2: seg = 7'b0100100;
+            4'd3: seg = 7'b0110000;
+            4'd4: seg = 7'b0011001;
+            default: seg = 7'b1111111;
+        endcase
+    end
+
+endmodule
