@@ -1,192 +1,355 @@
-`timescale 1ns / 1ps
-//////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
-// Create Date: 11/17/2026 10:21:12 AM
-// Design Name: 
-// Module Name: elevatorMain
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: 
-// 
-// Dependencies: 
-// 
-// Revision:
-// Revision 0.01 - File Created
-// Additional Comments:
-// 
-//////////////////////////////////////////////////////////////////////////////////
 
+`timescale 1ns / 1ps
 
 module elevatorMain(
-input logic clk,
-input logic reset,
-input logic enable,
-input logic [1:0] staff,
-input logic [2:0] levelInside,
-input logic [1:0] call,
-input logic [2:0] levelOutside,
-input logic [1:0] emergency,
-input logic cycleTick,
-input logic delay3sDone,
-input logic moveTick,
+    input  logic       clk,
+    input  logic       reset,
+    input  logic       enable,
+    input  logic [3:0] insideButtons,
+    input  logic [3:0] outsideCalls,
+    input  logic       emergency,
+    input  logic       oneSecTick,
 
-output [2:0] floorNumber
-output [1:0] doorStatus
-
-
-output waiting,
-output moving,
-output done
+    output logic [2:0] floorNumber,
+    output logic [1:0] doorStatus,
+    output logic       waiting,
+    output logic       moving,
+    output logic       done,
+    output logic [3:0] requestLEDs
 );
-endmodule
 
-// chris state
-module stateOne (
-typedef enum logic [1:0] {
-    CYCLE, WAIT, MOVE, ARRIVED
-} state_t;    //cycle, leds sequentiall,  wait 3s delay, move toward lobby, arrive at lobby.
+    localparam logic [1:0] DOOR_CLOSED = 2'b00;
+    localparam logic [1:0] DOOR_OPEN   = 2'b01;
 
-state_t state;
+    typedef enum logic [2:0] {
+        AUTO_RUN,
+        REQUEST_MOVE,
+        DOOR_OPEN_STATE,
+        MANUAL_IDLE,
+        EMERGENCY_STATE
+    } state_t;
 
-assign waiting = enable && (state == WAIT);
-assign moving  = enable && (state == MOVE);
-assign done    = enable && (state == ARRIVED);
+    state_t state;
 
-always_ff @(posedge clk) begin
-    if (reset || !enable) begin
-        state       <= CYCLE;
-        floorNumber <= 3'd1;
-    end
-    else begin
-        case (state)
-            CYCLE, WAIT: begin
-                // keep cycling while waiting
-                if (cycleTick) begin
-                    if (floorNumber == 3'd4)
-                        floorNumber <= 3'd1;
-                    else
-                        floorNumber <= floorNumber + 3'd1;
-                end
+    logic [3:0] pendingRequests;
+    logic [7:0] previousButtons;
+    logic [7:0] allButtons;
+    logic [7:0] newButtonEdges;
 
-                if (state == CYCLE && call != 2'b00)
-                    state <= WAIT;
-                else if (state == WAIT && delay3sDone)
-                    state <= MOVE;
+    logic [3:0] newRequests;
+    logic [3:0] requestsNow;
+
+    logic [2:0] targetFloor;
+    logic goingUp;
+    logic manualMode;
+    logic floor1Request;
+
+    logic [1:0] doorSeconds;
+
+    // SW0 or SW4 requests Floor 1.
+    assign floor1Request =
+        insideButtons[0] || outsideCalls[0];
+
+    // Combine inside and outside buttons.
+    assign allButtons = {outsideCalls, insideButtons};
+
+    // Detect OFF-to-ON switch transitions.
+    assign newButtonEdges =
+        allButtons & ~previousButtons;
+
+    assign newRequests =
+        newButtonEdges[3:0] | newButtonEdges[7:4];
+
+    assign requestsNow =
+        pendingRequests | newRequests;
+
+    assign requestLEDs = pendingRequests;
+
+    // Doors open during normal door state or emergency.
+    assign doorStatus =
+        ((state == DOOR_OPEN_STATE) ||
+         (state == EMERGENCY_STATE))
+         ? DOOR_OPEN : DOOR_CLOSED;
+
+    assign waiting =
+        (state == DOOR_OPEN_STATE) ||
+        (state == EMERGENCY_STATE);
+
+    assign moving =
+        (state == AUTO_RUN) ||
+        (state == REQUEST_MOVE);
+
+    assign done = (state == DOOR_OPEN_STATE);
+
+
+    // Find the lowest-numbered requested floor.
+    function automatic logic [2:0] firstRequestedFloor(
+        input logic [3:0] req
+    );
+        begin
+            if      (req[0]) firstRequestedFloor = 3'd1;
+            else if (req[1]) firstRequestedFloor = 3'd2;
+            else if (req[2]) firstRequestedFloor = 3'd3;
+            else             firstRequestedFloor = 3'd4;
+        end
+    endfunction
+
+
+    always_ff @(posedge clk) begin
+
+        // --------------------------------
+        // RESET
+        // --------------------------------
+        if (reset) begin
+            state            <= AUTO_RUN;
+            floorNumber      <= 3'd1;
+            targetFloor      <= 3'd1;
+            goingUp          <= 1'b1;
+            manualMode       <= 1'b0;
+            pendingRequests  <= 4'b0000;
+            previousButtons  <= 8'b0;
+            doorSeconds      <= 2'd0;
+        end
+
+        // --------------------------------
+        // DISABLE
+        // --------------------------------
+        else if (!enable) begin
+            state            <= AUTO_RUN;
+            floorNumber      <= 3'd1;
+            targetFloor      <= 3'd1;
+            goingUp          <= 1'b1;
+            manualMode       <= 1'b0;
+            pendingRequests  <= 4'b0000;
+            previousButtons  <= allButtons;
+            doorSeconds      <= 2'd0;
+        end
+
+        else begin
+
+            // Remember current button positions.
+            previousButtons <= allButtons;
+
+            // Save new floor requests.
+            pendingRequests <= requestsNow;
+
+            // SW0 or SW4 permanently disables automatic cycling.
+            // This flag is only cleared by reset or disable.
+            if (floor1Request)
+                manualMode <= 1'b1;
+
+
+            // --------------------------------
+            // EMERGENCY PRIORITY
+            // --------------------------------
+            if (emergency) begin
+                state       <= EMERGENCY_STATE;
+                doorSeconds <= 2'd0;
             end
 
-            MOVE: begin
-                if (floorNumber == 3'd1)
-                    state <= ARRIVED;
-                else if (moveTick) begin
-                    floorNumber <= floorNumber - 3'd1;
+            else begin
 
-                    if (floorNumber == 3'd2)
-                        state <= ARRIVED;
-                end
+                case (state)
+
+                    // =================================
+                    // AUTOMATIC CYCLING
+                    // =================================
+                    AUTO_RUN: begin
+
+                        // Floor 1 request switches to manual mode.
+                        if (manualMode ||
+                            floor1Request ||
+                            newRequests[0]) begin
+
+                            manualMode  <= 1'b1;
+                            targetFloor <= 3'd1;
+                            pendingRequests[0] <= 1'b0;
+
+                            if (floorNumber == 3'd1) begin
+                                state       <= DOOR_OPEN_STATE;
+                                doorSeconds <= 2'd0;
+                            end
+                            else begin
+                                state <= REQUEST_MOVE;
+                            end
+                        end
+
+                        // Other floor requests.
+                        else if (|requestsNow[3:1]) begin
+
+                            targetFloor <=
+                                firstRequestedFloor(requestsNow);
+
+                            state <= REQUEST_MOVE;
+                        end
+
+                        // Continue automatic up/down movement.
+                        else if (oneSecTick) begin
+
+                            if (goingUp) begin
+
+                                if (floorNumber < 3'd4)
+                                    floorNumber <= floorNumber + 3'd1;
+
+                                else begin
+                                    goingUp     <= 1'b0;
+                                    floorNumber <= 3'd3;
+                                end
+                            end
+
+                            else begin
+
+                                if (floorNumber > 3'd1)
+                                    floorNumber <= floorNumber - 3'd1;
+
+                                else begin
+                                    goingUp     <= 1'b1;
+                                    floorNumber <= 3'd2;
+                                end
+                            end
+                        end
+                    end
+
+
+                    // =================================
+                    // MOVE TO REQUESTED FLOOR
+                    // =================================
+                    REQUEST_MOVE: begin
+
+                        // A new Floor 1 request overrides
+                        // the previous destination.
+                        if (floor1Request || newRequests[0]) begin
+
+                            manualMode  <= 1'b1;
+                            targetFloor <= 3'd1;
+                            pendingRequests[0] <= 1'b0;
+
+                            if (floorNumber == 3'd1) begin
+                                state       <= DOOR_OPEN_STATE;
+                                doorSeconds <= 2'd0;
+                            end
+                        end
+
+                        else if (floorNumber == targetFloor) begin
+
+                            pendingRequests[targetFloor-1] <= 1'b0;
+                            state       <= DOOR_OPEN_STATE;
+                            doorSeconds <= 2'd0;
+                        end
+
+                        else if (oneSecTick) begin
+
+                            if (floorNumber < targetFloor) begin
+
+                                floorNumber <= floorNumber + 3'd1;
+
+                                if ((floorNumber + 3'd1) == targetFloor) begin
+                                    pendingRequests[targetFloor-1] <= 1'b0;
+                                    state       <= DOOR_OPEN_STATE;
+                                    doorSeconds <= 2'd0;
+                                end
+                            end
+
+                            else if (floorNumber > targetFloor) begin
+
+                                floorNumber <= floorNumber - 3'd1;
+
+                                if ((floorNumber - 3'd1) == targetFloor) begin
+                                    pendingRequests[targetFloor-1] <= 1'b0;
+                                    state       <= DOOR_OPEN_STATE;
+                                    doorSeconds <= 2'd0;
+                                end
+                            end
+                        end
+                    end
+
+
+                    // =================================
+                    // DOORS OPEN FOR THREE SECONDS
+                    // =================================
+                    DOOR_OPEN_STATE: begin
+
+                        if (oneSecTick) begin
+
+                            if (doorSeconds == 2'd2) begin
+
+                                doorSeconds <= 2'd0;
+
+                                // Manual mode stays stopped.
+                                if (manualMode)
+                                    state <= MANUAL_IDLE;
+
+                                // Automatic mode resumes cycling.
+                                else
+                                    state <= AUTO_RUN;
+                            end
+
+                            else begin
+                                doorSeconds <= doorSeconds + 2'd1;
+                            end
+                        end
+                    end
+
+
+                    // =================================
+                    // MANUAL MODE: WAIT FOR REQUEST
+                    // =================================
+                    MANUAL_IDLE: begin
+
+                        // No automatic movement in this state.
+                        // Wait until a floor button is pressed.
+                        if (|requestsNow) begin
+
+                            targetFloor <=
+                                firstRequestedFloor(requestsNow);
+
+                            if (floorNumber ==
+                                firstRequestedFloor(requestsNow)) begin
+
+                                pendingRequests[
+                                    firstRequestedFloor(requestsNow)-1
+                                ] <= 1'b0;
+
+                                state       <= DOOR_OPEN_STATE;
+                                doorSeconds <= 2'd0;
+                            end
+
+                            else begin
+                                state <= REQUEST_MOVE;
+                            end
+                        end
+                    end
+
+
+                    // =================================
+                    // EMERGENCY
+                    // =================================
+                    EMERGENCY_STATE: begin
+
+                        // Keep doors open and elevator stopped.
+                        doorSeconds <= 2'd0;
+
+                        if (!emergency) begin
+                            state       <= DOOR_OPEN_STATE;
+                            doorSeconds <= 2'd0;
+                        end
+                    end
+
+
+                    // =================================
+                    // DEFAULT
+                    // =================================
+                    default: begin
+                        state           <= AUTO_RUN;
+                        floorNumber     <= 3'd1;
+                        goingUp         <= 1'b1;
+                        pendingRequests <= 4'b0000;
+                        doorSeconds     <= 2'd0;
+                    end
+
+                endcase
             end
-
-            ARRIVED: begin
-                // stay at lobby un til state 1 is done
-            end
-
-            default: begin
-                state       <= CYCLE;
-                floorNumber <= 3'd1;
-            end
-        endcase
+        end
     end
-end
-);
+
 endmodule
-    
-
-
-//Justin's state(DOOR OPEN INSIDE ELEVATOR)
-module stateTwo( 
-
-  doorStatus = 1'b1;          //door starts open for state 2
-
-  always_ff @(posedge clk) begin
-    if (reset) begin
-        doorStatus <= 1'b1;           //if reset on keep door open
-        floorNumber <= levelInside;    //set floor to be next floor
-    end
-
-    else if (emergency) begin
-        doorStatus <= 1'b1;            //if emergency on keep door ope
-        floorNumber <= floorNumber;    //stay on current floor when emergency
-    end
-
-    else if (open) begin
-        doorStatus <= 1'b1;            //door stays open
-        floorNumber <= floorNumber;    //floor stays same
-    end
-
-    else if (close) begin
-        doorStatus <= 1'b0;           //door closes
-        floorNumber <= levelInside;      //floor goes to next floor
-    end
-
-    else if (staff || call) begin         //Either staff or call since they do the same
-        doorStatus <= 1'b0;           //door closes
-        floorNumber <= levelInside;     //floor is set to next floor
-    end
-
-    else begin 
-        doorStatus <= 1'b0;          //door closes when floor button is pressed inside?
-        floorNumber <= levelInside;         //floor is set to next floor
-    end
-
-end
-
-);
-endmodule
-
-
-//Jackson State
-module stateThree(                          
-  always_ff @(posedge clk) begin
-    case (levelInside)
-        3'b000: floorNumber <= 3'b000;
-        3'b001: floorNumber <= 3'b001;
-        3'b010: floorNumber <= 3'b010;
-        3'b100: floorNumber <= 3'b100;
-        default: floorNumber <= levelInside;
-    endcase
-    if (staff == b'0) begin
-      floorNumber <= levelInside
-    else begin
-     floorNumber <= levelInside
-
-    if (emergency == b'0) begin
-     floorNumber <= levelInside
-    else begin
-     floorNumber <= levelInside
-
-    if (call == b'0) begin
-     floorNumber <= levelInside
-    else begin
-     floorNumber <= levelInside
-
-    if (open == b'0) begin
-     floorNumber <= levelInside
-    else begin
-     floorNumber <= levelInside
-
-    if (close == b'0) begin
-     floorNumber <= levelInside
-    else begin
-     floorNumber <= levelInside
-
-
-);
-endmodule
-
-
-module stateFour(
-);
-endmodule
-
