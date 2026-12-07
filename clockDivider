@@ -1,0 +1,29 @@
+`timescale 1ns / 1ps
+
+// Creates a one-clock-wide enable pulse once per second.
+// This is a clock enable, not a generated clock.
+module clockDivider #(
+    parameter integer CLK_HZ = 100_000_000
+)(
+    input  logic clk,
+    input  logic reset,
+    output logic oneSecTick
+);
+    localparam integer COUNT_W = (CLK_HZ <= 1) ? 1 : $clog2(CLK_HZ);
+    logic [COUNT_W-1:0] count;
+
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            count      <= '0;
+            oneSecTick <= 1'b0;
+        end else begin
+            oneSecTick <= 1'b0;
+            if (count == CLK_HZ-1) begin
+                count      <= '0;
+                oneSecTick <= 1'b1;
+            end else begin
+                count <= count + 1'b1;
+            end
+        end
+    end
+endmodule
