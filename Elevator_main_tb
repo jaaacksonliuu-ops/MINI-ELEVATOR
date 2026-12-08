@@ -1,0 +1,282 @@
+
+`timescale 1ns / 1ps
+
+module elevatorMain_tb;
+
+    logic clk = 1'b0;
+    logic reset = 1'b1;
+    logic enable = 1'b1;
+
+    logic [3:0] insideButtons = 4'b0000;
+    logic [3:0] outsideCalls = 4'b0000;
+
+    logic emergency = 1'b0;
+    logic oneSecTick = 1'b0;
+
+    logic [2:0] floorNumber;
+    logic [1:0] doorStatus;
+    logic waiting, moving, done;
+    logic [3:0] requestLEDs;
+
+    logic [6:0] seg;
+    logic [3:0] an;
+    logic dp;
+
+    localparam DOOR_CLOSED = 2'b00;
+    localparam DOOR_OPEN   = 2'b01;
+
+    always #5 clk = ~clk;
+
+    elevatorMain dut (
+        .clk(clk),
+        .reset(reset),
+        .enable(enable),
+        .insideButtons(insideButtons),
+        .outsideCalls(outsideCalls),
+        .emergency(emergency),
+        .oneSecTick(oneSecTick),
+        .floorNumber(floorNumber),
+        .doorStatus(doorStatus),
+        .waiting(waiting),
+        .moving(moving),
+        .done(done),
+        .requestLEDs(requestLEDs)
+    );
+
+    sevenSegment display_inst (
+        .clk(clk),
+        .reset(reset),
+        .floorNumber(floorNumber),
+        .seg(seg),
+        .an(an),
+        .dp(dp)
+    );
+
+    task automatic tick;
+        begin
+            @(negedge clk);
+            oneSecTick = 1'b1;
+
+            @(negedge clk);
+            oneSecTick = 1'b0;
+        end
+    endtask
+
+    task automatic reset_elevator;
+        begin
+            @(negedge clk);
+
+            reset = 1'b1;
+            enable = 1'b1;
+            insideButtons = 4'b0000;
+            outsideCalls = 4'b0000;
+            emergency = 1'b0;
+            oneSecTick = 1'b0;
+
+            repeat (2) @(negedge clk);
+
+            reset = 1'b0;
+
+            @(posedge clk);
+            #1;
+        end
+    endtask
+
+    task automatic press_inside(input logic [3:0] button);
+        begin
+            @(negedge clk);
+            insideButtons = button;
+
+            @(negedge clk);
+            insideButtons = 4'b0000;
+        end
+    endtask
+
+    task automatic press_outside(input logic [3:0] button);
+        begin
+            @(negedge clk);
+            outsideCalls = button;
+
+            @(negedge clk);
+            outsideCalls = 4'b0000;
+        end
+    endtask
+
+task automatic press_both(
+    input logic [3:0] insideRequest,
+    input logic [3:0] outsideRequest
+);
+    begin
+        @(negedge clk);
+        insideButtons = insideRequest;
+        outsideCalls = outsideRequest;
+
+        @(negedge clk);
+        insideButtons = 4'b0000;
+        outsideCalls = 4'b0000;
+    end
+endtask
+
+    task automatic enter_manual_mode;
+        begin
+            press_inside(4'b0001);
+
+            if (floorNumber !== 3'd1 ||
+                doorStatus !== DOOR_OPEN)
+                $fatal;
+
+            repeat (3) tick();
+
+            if (doorStatus !== DOOR_CLOSED)
+                $fatal;
+        end
+    endtask
+
+    task automatic check_floor(input logic [2:0] expected);
+        begin
+            if (floorNumber !== expected)
+                $fatal;
+        end
+    endtask
+
+    task automatic check_doors(input logic [1:0] expected);
+        begin
+            if (doorStatus !== expected)
+                $fatal;
+        end
+    endtask
+
+    task automatic check_display(input logic [6:0] expected);
+        begin
+            @(negedge clk);
+            #1;
+
+            if (an !== 4'b1110 || seg !== expected)
+                $fatal;
+        end
+    endtask
+
+
+    initial begin
+
+        // TEST 1: Floor 1 to Floor 2
+
+        reset_elevator();
+
+        enter_manual_mode();
+
+        press_inside(4'b0010);
+
+        tick();
+
+        check_floor(2);
+        check_doors(DOOR_OPEN);
+        check_display(7'b0100100);
+
+        repeat (2) begin
+            tick();
+            check_doors(DOOR_OPEN);
+        end
+
+        tick();
+        check_doors(DOOR_CLOSED);
+
+
+        // TEST 2: Floor 1 to Floor 4
+
+        reset_elevator();
+
+        enter_manual_mode();
+
+        press_inside(4'b1000);
+
+        tick();
+        check_floor(2);
+        check_doors(DOOR_CLOSED);
+
+        tick();
+        check_floor(3);
+        check_doors(DOOR_CLOSED);
+
+        tick();
+        check_floor(4);
+        check_doors(DOOR_OPEN);
+
+        check_display(7'b0011001);
+
+        repeat (3) tick();
+
+        check_doors(DOOR_CLOSED);
+
+
+        // TEST 3: Inside Floor 1 vs Outside Floor 4
+
+        reset_elevator();
+
+        tick();
+        tick();
+
+        check_floor(3);
+
+        press_both(4'b0001, 4'b1000);
+
+        tick();
+        check_floor(2);
+        check_doors(DOOR_CLOSED);
+
+        tick();
+        check_floor(1);
+        check_doors(DOOR_OPEN);
+
+        check_display(7'b1111001);
+
+        repeat (3) tick();
+
+        check_doors(DOOR_CLOSED);
+
+        tick();
+        check_floor(2);
+        check_doors(DOOR_CLOSED);
+
+        tick();
+        check_floor(3);
+        check_doors(DOOR_CLOSED);
+
+        tick();
+        check_floor(4);
+        check_doors(DOOR_OPEN);
+
+
+        // TEST 4: Floor 2 and Floor 4 requests
+
+        reset_elevator();
+
+        enter_manual_mode();
+
+        press_both(4'b1000, 4'b0010);
+
+        tick();
+
+        check_floor(2);
+        check_doors(DOOR_OPEN);
+
+        repeat (3) tick();
+
+        check_doors(DOOR_CLOSED);
+
+        tick();
+        check_floor(3);
+        check_doors(DOOR_CLOSED);
+
+        tick();
+        check_floor(4);
+        check_doors(DOOR_OPEN);
+
+
+
+
+        $finish;
+
+    end
+
+endmodule
